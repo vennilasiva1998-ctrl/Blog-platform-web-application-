@@ -1,0 +1,421 @@
+import { useState, useEffect } from "react";
+
+const INITIAL_POSTS = [
+  {
+    id: 1,
+    title: "Getting Started with Full-Stack Development",
+    content: "Full-stack development is the practice of working on both frontend and backend of a web application. It requires understanding how different layers of an application communicate and interact with each other.\n\nFrom designing APIs to building responsive UIs, a full-stack developer touches every part of the system. This post explores the key skills you need to get started on your journey.",
+    author: "Alice Johnson",
+    authorId: 1,
+    date: "2026-06-10",
+    tags: ["webdev", "fullstack"],
+    comments: [
+      { id: 1, text: "Great intro! Really helped me understand the scope.", author: "Bob", authorId: 2, date: "2026-06-11" },
+      { id: 2, text: "Would love a follow-up on backend frameworks.", author: "Carol", authorId: 3, date: "2026-06-11" }
+    ]
+  },
+  {
+    id: 2,
+    title: "RESTful API Design Best Practices",
+    content: "Designing clean, predictable APIs is one of the most valuable skills a backend developer can have. REST (Representational State Transfer) gives us a set of architectural constraints that make APIs intuitive to consume.\n\nKey principles include using proper HTTP verbs, meaningful resource naming, consistent error responses, and versioning your endpoints from day one.",
+    author: "Carol Smith",
+    authorId: 3,
+    date: "2026-06-08",
+    tags: ["api", "backend"],
+    comments: [
+      { id: 1, text: "Versioning from day one is so underrated. Saved us so many headaches.", author: "Alice Johnson", authorId: 1, date: "2026-06-09" }
+    ]
+  }
+];
+
+const DEMO_USER = { id: 1, name: "Alice Johnson", email: "alice@example.com" };
+
+// ── Icons ──────────────────────────────────────────────────────────────────
+const Icon = ({ d, size = 18, color = "currentColor", fill = "none", strokeWidth = 1.8 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <path d={d} />
+  </svg>
+);
+const PenIcon   = () => <Icon d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />;
+const TrashIcon = () => <Icon d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />;
+const MsgIcon   = () => <Icon d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />;
+const UserIcon  = () => <Icon d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z" />;
+const BackIcon  = () => <Icon d="M19 12H5M12 19l-7-7 7-7" />;
+const PlusIcon  = () => <Icon d="M12 5v14M5 12h14" />;
+const LogoutIcon= () => <Icon d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />;
+const TagIcon   = () => <Icon d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82zM7 7h.01" />;
+
+// ── Palette ────────────────────────────────────────────────────────────────
+const C = {
+  bg:       "#0f1117",
+  surface:  "#181b23",
+  card:     "#1e2130",
+  border:   "#2a2f45",
+  accent:   "#6366f1",
+  accentLt: "#818cf8",
+  green:    "#22c55e",
+  red:      "#ef4444",
+  text:     "#e8eaf0",
+  muted:    "#7c84a0",
+  tag:      "#252a40",
+};
+
+// ── Shared styles ──────────────────────────────────────────────────────────
+const s = {
+  btn: (variant = "primary", small = false) => ({
+    display: "inline-flex", alignItems: "center", gap: 6,
+    padding: small ? "6px 14px" : "10px 20px",
+    borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 600,
+    fontSize: small ? 13 : 14, transition: "all .15s",
+    background: variant === "primary" ? C.accent
+               : variant === "danger"  ? C.red
+               : variant === "ghost"   ? "transparent"
+               : C.card,
+    color: variant === "ghost" ? C.muted : "#fff",
+    outline: "none",
+  }),
+  input: {
+    width: "100%", background: C.card, border: `1px solid ${C.border}`,
+    borderRadius: 8, padding: "10px 14px", color: C.text, fontSize: 14,
+    outline: "none", boxSizing: "border-box",
+  },
+  textarea: (rows = 4) => ({
+    width: "100%", background: C.card, border: `1px solid ${C.border}`,
+    borderRadius: 8, padding: "10px 14px", color: C.text, fontSize: 14,
+    outline: "none", resize: "vertical", minHeight: rows * 24 + 20,
+    boxSizing: "border-box", fontFamily: "inherit",
+  }),
+  label: { display: "block", marginBottom: 6, fontSize: 13, color: C.muted, fontWeight: 600 },
+  card: {
+    background: C.card, border: `1px solid ${C.border}`,
+    borderRadius: 12, padding: 24,
+  },
+};
+
+// ── Auth Screen ────────────────────────────────────────────────────────────
+function AuthScreen({ onLogin }) {
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [users, setUsers] = useState([DEMO_USER]);
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    setError("");
+    if (mode === "register") {
+      if (!name.trim() || !email.trim() || !password.trim()) { setError("All fields required."); return; }
+      const exists = users.find(u => u.email === email);
+      if (exists) { setError("Email already registered."); return; }
+      const newUser = { id: Date.now(), name: name.trim(), email };
+      setUsers(prev => [...prev, newUser]);
+      onLogin(newUser);
+    } else {
+      if (!email.trim() || !password.trim()) { setError("Email and password required."); return; }
+      const found = users.find(u => u.email === email);
+      if (!found) { setError("No account with that email."); return; }
+      onLogin(found);
+    }
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", background: C.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div style={{ width: "100%", maxWidth: 420 }}>
+        {/* Logo */}
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 10, background: C.accent, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span style={{ color: "#fff", fontSize: 20 }}>✦</span>
+            </div>
+            <span style={{ fontSize: 26, fontWeight: 800, color: C.text, letterSpacing: -0.5 }}>Inkwell</span>
+          </div>
+          <p style={{ color: C.muted, fontSize: 14, margin: 0 }}>A platform for writers and readers</p>
+        </div>
+
+        <div style={{ ...s.card }}>
+          {/* Tabs */}
+          <div style={{ display: "flex", marginBottom: 24, background: C.surface, borderRadius: 8, padding: 4 }}>
+            {["login", "register"].map(m => (
+              <button key={m} onClick={() => { setMode(m); setError(""); }}
+                style={{ flex: 1, padding: "8px 0", borderRadius: 6, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14, transition: "all .15s",
+                  background: mode === m ? C.accent : "transparent", color: mode === m ? "#fff" : C.muted }}>
+                {m === "login" ? "Sign In" : "Register"}
+              </button>
+            ))}
+          </div>
+
+          {mode === "register" && (
+            <div style={{ marginBottom: 16 }}>
+              <label style={s.label}>Name</label>
+              <input style={s.input} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} />
+            </div>
+          )}
+          <div style={{ marginBottom: 16 }}>
+            <label style={s.label}>Email</label>
+            <input style={s.input} type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} />
+          </div>
+          <div style={{ marginBottom: 20 }}>
+            <label style={s.label}>Password</label>
+            <input style={s.input} type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && submit()} />
+          </div>
+
+          {error && <p style={{ color: C.red, fontSize: 13, marginBottom: 16, margin: "0 0 16px" }}>{error}</p>}
+
+          <button style={{ ...s.btn(), width: "100%", justifyContent: "center" }} onClick={submit}>
+            {mode === "login" ? "Sign In" : "Create Account"}
+          </button>
+
+          {mode === "login" && (
+            <p style={{ color: C.muted, fontSize: 12, textAlign: "center", marginTop: 16, marginBottom: 0 }}>
+              Demo: use any email from registered users, any password.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Post Card ──────────────────────────────────────────────────────────────
+function PostCard({ post, currentUser, onView, onEdit, onDelete }) {
+  const isOwner = currentUser && post.authorId === currentUser.id;
+  return (
+    <div style={{ ...s.card, marginBottom: 16, transition: "border-color .15s", cursor: "default" }}
+      onMouseEnter={e => e.currentTarget.style.borderColor = C.accent}
+      onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
+
+      {/* Tags */}
+      <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+        {post.tags.map(tag => (
+          <span key={tag} style={{ background: C.tag, color: C.accentLt, fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: 0.3 }}>
+            #{tag}
+          </span>
+        ))}
+      </div>
+
+      <h2 onClick={() => onView(post)} style={{ margin: "0 0 10px", fontSize: 19, fontWeight: 700, color: C.text, cursor: "pointer", lineHeight: 1.3 }}
+        onMouseEnter={e => e.target.style.color = C.accentLt} onMouseLeave={e => e.target.style.color = C.text}>
+        {post.title}
+      </h2>
+
+      <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.6, margin: "0 0 16px", overflow: "hidden",
+        display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+        {post.content.split("\n")[0]}
+      </p>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ width: 28, height: 28, borderRadius: "50%", background: C.accent, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "#fff" }}>
+            {post.author[0]}
+          </div>
+          <span style={{ color: C.muted, fontSize: 13 }}>{post.author}</span>
+          <span style={{ color: C.border, fontSize: 13 }}>·</span>
+          <span style={{ color: C.muted, fontSize: 13 }}>{post.date}</span>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button style={{ ...s.btn("ghost", true), gap: 4, color: C.muted }} onClick={() => onView(post)}>
+            <MsgIcon /> {post.comments.length}
+          </button>
+          <button style={{ ...s.btn("secondary", true) }} onClick={() => onView(post)}>Read</button>
+          {isOwner && <>
+            <button style={{ ...s.btn("secondary", true) }} onClick={() => onEdit(post)}><PenIcon /></button>
+            <button style={{ ...s.btn("danger", true) }} onClick={() => onDelete(post.id)}><TrashIcon /></button>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Post Detail ────────────────────────────────────────────────────────────
+function PostDetail({ post, currentUser, onBack, onAddComment, onDeleteComment }) {
+  const [comment, setComment] = useState("");
+
+  const submit = () => {
+    if (!comment.trim()) return;
+    onAddComment(post.id, comment.trim());
+    setComment("");
+  };
+
+  return (
+    <div>
+      <button style={{ ...s.btn("ghost"), marginBottom: 24, color: C.muted }} onClick={onBack}>
+        <BackIcon /> Back to posts
+      </button>
+
+      <div style={{ ...s.card, marginBottom: 24 }}>
+        <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
+          {post.tags.map(tag => (
+            <span key={tag} style={{ background: C.tag, color: C.accentLt, fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4 }}>
+              #{tag}
+            </span>
+          ))}
+        </div>
+        <h1 style={{ margin: "0 0 12px", fontSize: 26, fontWeight: 800, color: C.text, lineHeight: 1.3 }}>{post.title}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 24 }}>
+          <div style={{ width: 32, height: 32, borderRadius: "50%", background: C.accent, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: "#fff" }}>
+            {post.author[0]}
+          </div>
+          <div>
+            <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.text }}>{post.author}</p>
+            <p style={{ margin: 0, fontSize: 12, color: C.muted }}>{post.date}</p>
+          </div>
+        </div>
+        <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 24 }}>
+          {post.content.split("\n\n").map((para, i) => (
+            <p key={i} style={{ color: C.text, lineHeight: 1.8, fontSize: 15, margin: "0 0 16px" }}>{para}</p>
+          ))}
+        </div>
+      </div>
+
+      {/* Comments */}
+      <div style={{ ...s.card }}>
+        <h3 style={{ margin: "0 0 20px", color: C.text, fontSize: 17, fontWeight: 700 }}>
+          {post.comments.length} Comment{post.comments.length !== 1 ? "s" : ""}
+        </h3>
+
+        {post.comments.length === 0 && (
+          <p style={{ color: C.muted, fontSize: 14, marginBottom: 24 }}>No comments yet. Be the first!</p>
+        )}
+
+        {post.comments.map(c => (
+          <div key={c.id} style={{ paddingBottom: 16, marginBottom: 16, borderBottom: `1px solid ${C.border}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ width: 26, height: 26, borderRadius: "50%", background: C.border, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: C.muted }}>
+                  {c.author[0]}
+                </div>
+                <span style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{c.author}</span>
+                <span style={{ fontSize: 12, color: C.muted }}>{c.date}</span>
+              </div>
+              {currentUser && c.authorId === currentUser.id && (
+                <button style={{ ...s.btn("ghost", true), padding: "4px 8px" }} onClick={() => onDeleteComment(post.id, c.id)}>
+                  <TrashIcon />
+                </button>
+              )}
+            </div>
+            <p style={{ margin: 0, fontSize: 14, color: C.muted, lineHeight: 1.6 }}>{c.text}</p>
+          </div>
+        ))}
+
+        {currentUser ? (
+          <div>
+            <label style={s.label}>Leave a comment</label>
+            <textarea style={s.textarea(3)} placeholder="Share your thoughts…" value={comment} onChange={e => setComment(e.target.value)} />
+            <button style={{ ...s.btn(), marginTop: 10 }} onClick={submit}>Post Comment</button>
+          </div>
+        ) : (
+          <p style={{ color: C.muted, fontSize: 13 }}>Sign in to leave a comment.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Post Editor ────────────────────────────────────────────────────────────
+function PostEditor({ post, currentUser, onSave, onCancel }) {
+  const [title, setTitle] = useState(post ? post.title : "");
+  const [content, setContent] = useState(post ? post.content : "");
+  const [tags, setTags] = useState(post ? post.tags.join(", ") : "");
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    if (!title.trim()) { setError("Title is required."); return; }
+    if (!content.trim()) { setError("Content is required."); return; }
+    const tagList = tags.split(",").map(t => t.trim().replace(/^#/, "")).filter(Boolean);
+    onSave({ title: title.trim(), content: content.trim(), tags: tagList });
+  };
+
+  return (
+    <div>
+      <button style={{ ...s.btn("ghost"), marginBottom: 24, color: C.muted }} onClick={onCancel}>
+        <BackIcon /> Discard
+      </button>
+      <div style={{ ...s.card }}>
+        <h2 style={{ margin: "0 0 24px", color: C.text, fontSize: 20, fontWeight: 700 }}>
+          {post ? "Edit Post" : "New Post"}
+        </h2>
+
+        <div style={{ marginBottom: 18 }}>
+          <label style={s.label}>Title</label>
+          <input style={s.input} placeholder="Give your post a title…" value={title} onChange={e => setTitle(e.target.value)} />
+        </div>
+        <div style={{ marginBottom: 18 }}>
+          <label style={s.label}>Content</label>
+          <textarea style={s.textarea(10)} placeholder="Write your post here. Separate paragraphs with a blank line." value={content} onChange={e => setContent(e.target.value)} />
+        </div>
+        <div style={{ marginBottom: 20 }}>
+          <label style={s.label}><TagIcon /> Tags (comma-separated)</label>
+          <input style={s.input} placeholder="webdev, tutorial, beginners" value={tags} onChange={e => setTags(e.target.value)} />
+        </div>
+
+        {error && <p style={{ color: C.red, fontSize: 13, marginBottom: 16 }}>{error}</p>}
+
+        <div style={{ display: "flex", gap: 10 }}>
+          <button style={s.btn()} onClick={submit}>{post ? "Save Changes" : "Publish Post"}</button>
+          <button style={s.btn("secondary")} onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main App ───────────────────────────────────────────────────────────────
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [posts, setPosts] = useState(INITIAL_POSTS);
+  const [view, setView] = useState("feed"); // feed | detail | editor
+  const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [search, setSearch] = useState("");
+
+  const filtered = posts.filter(p =>
+    p.title.toLowerCase().includes(search.toLowerCase()) ||
+    p.tags.some(t => t.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  const handleLogin = (u) => setUser(u);
+  const handleLogout = () => { setUser(null); setView("feed"); };
+
+  const handleView = (post) => { setSelected(post); setView("detail"); };
+
+  const handleEdit = (post) => { setEditing(post); setView("editor"); };
+
+  const handleNew = () => { setEditing(null); setView("editor"); };
+
+  const handleDelete = (id) => {
+    setPosts(prev => prev.filter(p => p.id !== id));
+    if (view === "detail") setView("feed");
+  };
+
+  const handleSave = ({ title, content, tags }) => {
+    if (editing) {
+      setPosts(prev => prev.map(p => p.id === editing.id ? { ...p, title, content, tags } : p));
+      setSelected(prev => prev && prev.id === editing.id ? { ...prev, title, content, tags } : prev);
+    } else {
+      const newPost = {
+        id: Date.now(), title, content, tags,
+        author: user.name, authorId: user.id,
+        date: new Date().toISOString().split("T")[0],
+        comments: []
+      };
+      setPosts(prev => [newPost, ...prev]);
+    }
+    setView(editing ? "detail" : "feed");
+    setEditing(null);
+  };
+
+  const handleAddComment = (postId, text) => {
+    const newComment = { id: Date.now(), text, author: user.name, authorId: user.id, date: new Date().toISOString().split("T")[0] };
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: [...p.comments, newComment] } : p));
+    setSelected(prev => prev && prev.id === postId ? { ...prev, comments: [...prev.comments, newComment] } : prev);
+  };
+
+  const handleDeleteComment = (postId, commentId) => {
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: p.comments.filter(c => c.id !== commentId) } : p));
+    setSelected(prev => prev && prev.id === postId ? { ...prev, comments: prev.comments.filter(c => c.id !== commentId) } : prev);
+  };
+
+  if (!user) return <AuthScreen onLogin={handleL
